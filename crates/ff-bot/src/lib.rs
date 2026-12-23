@@ -227,6 +227,12 @@ Send or forward a file to begin!"
     }
 }
 
+fn escape_html(s: &str) -> String {
+    s.replace('&', "&amp;")
+        .replace('<', "&lt;")
+        .replace('>', "&gt;")
+}
+
 async fn handle_media(
     client: &Client,
     config: &Config,
