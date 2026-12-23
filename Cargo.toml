@@ -36,7 +36,7 @@ chrono = { version = "0.4", features = ["serde"] }
 rand = "0.9"
 futures = "0.3"
 askama = "0.12"
-grammers-client = "0.7"
+grammers-client = { version = "0.7", features = ["html"] }
 grammers-mtsender = "0.7"
 grammers-session = "0.7"
 grammers-tl-types = "0.7"

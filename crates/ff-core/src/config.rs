@@ -87,7 +87,13 @@ impl Config {
 
     pub fn base_url(&self) -> String {
         let scheme = if self.has_ssl { "https" } else { "http" };
-        format!("{scheme}://{}", self.fqdn.trim_end_matches('/'))
+        let host = self
+            .fqdn
+            .trim()
+            .trim_start_matches("https://")
+            .trim_start_matches("http://")
+            .trim_end_matches('/');
+        format!("{scheme}://{host}")
     }
 }
 

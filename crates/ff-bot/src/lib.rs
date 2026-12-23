@@ -7,8 +7,9 @@ use ff_core::{
 use ff_db::{Database, FileRecord};
 use ff_tg::ClientPool;
 use grammers_client::{
+    button, reply_markup,
     types::{Media, Message},
-    Client, Update,
+    Client, InputMessage, Update,
 };
 use std::sync::Arc;
 use std::time::Instant;
@@ -206,18 +207,24 @@ async fn handle_media(
     let dl_url = shorten_if_configured(config, &format!("{base}/f/{hash}/{file_name}")).await;
     let watch_url = format!("{base}/watch/f/{hash}/{file_name}");
     let reply = format!(
-        "⚡ FlashFile\n\n\
-File: {file_name}\n\
-Size: {}\n\n\
-🔗 Direct Download Link:\n\
-{dl_url}\n\n\
-▶️ Instant Stream Link:\n\
-{watch_url}\n\n\
+        "⚡ <b>FlashFile</b>\n\n\
+<blockquote><b>File:</b> <code>{file_name}</code>\n\
+<b>Size:</b> <code>{}</code></blockquote>\n\n\
+🔗 <b>Direct Download Link:</b>\n\
+<code>{dl_url}</code>\n\n\
+▶️ <b>Instant Stream Link:</b>\n\
+<code>{watch_url}</code>\n\n\
 • High-Speed Resumable • Chrome, IDM & VLC Ready\n\
 • Powered by @flashfilezbot",
         human_bytes(file_size)
     );
-    let _ = msg.reply(reply).await;
+    let markup = reply_markup::inline(vec![vec![
+        button::url("📥 Fast Download", dl_url.clone()),
+        button::url("▶️ Stream Online", watch_url.clone()),
+    ]]);
+    let _ = msg
+        .reply(InputMessage::html(reply).reply_markup(&markup))
+        .await;
 }
 
 async fn shorten_if_configured(config: &Config, url: &str) -> String {
