@@ -20,6 +20,7 @@ pub struct FileRecord {
     pub hash: String,
     pub file_unique_id: String,
     pub public_hash: String,
+    pub canonical_message_id: i32,
     pub message_id: i32,
     pub file_name: String,
     pub file_size: u64,

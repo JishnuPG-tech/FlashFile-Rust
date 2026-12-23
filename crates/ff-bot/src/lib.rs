@@ -187,6 +187,7 @@ async fn handle_media(
         hash: hash.clone(),
         file_unique_id: hash.clone(),
         public_hash: hash.clone(),
+        canonical_message_id: stored_msg_id,
         message_id: stored_msg_id,
         file_name: file_name.clone(),
         file_size,
