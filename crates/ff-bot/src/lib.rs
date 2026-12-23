@@ -59,8 +59,17 @@ Send or forward a file to begin!"
                     let _ = msg.reply(welcome).await;
                 } else if text == "/help" {
                     let _ = msg
-                        .reply("Commands:\n/start - Welcome\n/ping - Check status\n/status - Server stats\n/batch - Toggle batch mode\n/help - Show help\n\nSend any document, video, or audio to generate a link.")
+                        .reply("Commands:\n/start - Welcome\n/ping - Check status\n/status (/stats) - Server stats\n/about - Bot info\n/dc - Datacenter info\n/batch (/b) - Toggle batch mode\n/help - Show help\n\nSend any document, video, or audio to generate a link.")
                         .await;
+                } else if text == "/about" {
+                    let _ = msg
+                        .reply(InputMessage::html(
+                            "⚡ <b>FlashFile-Rust</b>\n\nHigh-speed Telegram File-to-Link & 4K Streaming Server written in Rust.\n\n📢 Updates: @flashfilez\n🛠️ Developer: @JishnuPG-tech"
+                        ))
+                        .await;
+                } else if text == "/dc" {
+                    let dc_info = format!("Your Telegram ID: `{sender_id}`\nBot Pool Clients: `{}`", pool.client_count());
+                    let _ = msg.reply(dc_info).await;
                 } else if text == "/ping" {
                     let _ = msg.reply("Pong! FlashFile-Rust is running.").await;
                 } else if text == "/speedtest" && sender_id == config.owner_id {
@@ -77,7 +86,7 @@ Send or forward a file to begin!"
                         "Speedtest failed.".to_string()
                     };
                     let _ = msg.reply(reply).await;
-                } else if text == "/status" {
+                } else if text == "/status" || text == "/stats" {
                     let uptime = format_duration(start_time.elapsed().as_secs());
                     let users = db.count_users().await.unwrap_or(0);
                     let files = db.count_files().await.unwrap_or(0);
