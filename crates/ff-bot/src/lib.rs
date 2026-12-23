@@ -206,6 +206,26 @@ async fn handle_media(
     let base = config.base_url();
     let dl_url = shorten_if_configured(config, &format!("{base}/f/{hash}/{file_name}")).await;
     let watch_url = format!("{base}/watch/f/{hash}/{file_name}");
+
+    if let Some(bin_chat) = ff_tg::resolve_bin_channel(client, config.bin_channel).await {
+        let sender_name = msg
+            .sender()
+            .map(|s| s.name().to_string())
+            .filter(|n| !n.is_empty())
+            .unwrap_or_else(|| "User".to_string());
+        let log_text = format!(
+            "<blockquote>👤 <b>Source:</b> <a href=\"tg://user?id={sender_id}\">{sender_name}</a>\n\
+🆔 <b>ID:</b> <code>{sender_id}</code></blockquote>\n\n\
+🚀 <b>Download:</b> <code>{dl_url}</code>\n\n\
+🖥️ <b>Stream:</b> <code>{watch_url}</code>"
+        );
+        let _ = client
+            .send_message(
+                &bin_chat,
+                InputMessage::html(log_text).reply_to(Some(stored_msg_id)),
+            )
+            .await;
+    }
     let reply = format!(
         "⚡ <b>FlashFile</b>\n\n\
 <blockquote><b>File:</b> <code>{file_name}</code>\n\
