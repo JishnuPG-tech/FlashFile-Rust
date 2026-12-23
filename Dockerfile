@@ -9,6 +9,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates
 WORKDIR /app
 COPY --from=builder /app/target/release/flashfile /usr/local/bin/flashfile
 COPY webapp/dist /app/webapp/dist
+COPY templates /app/templates
 ENV PORT=8080
 EXPOSE 8080
 CMD ["flashfile"]
