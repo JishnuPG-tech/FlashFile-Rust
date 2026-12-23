@@ -123,6 +123,8 @@ async fn watch_handler_with_name(
     watch_handler(state, Path(hash)).await
 }
 
+const STREAM_TEMPLATE: &str = include_str!("../../../templates/req.html");
+
 async fn watch_handler(
     State(state): State<AppState>,
     Path(hash): Path<String>,
@@ -132,16 +134,9 @@ async fn watch_handler(
             .into_response();
     };
     let dl_url = format!("{}/f/{}/{}", state.config.base_url(), file.hash, file.file_name);
-    if let Ok(tpl) = tokio::fs::read_to_string("templates/req.html").await {
-        let rendered = tpl
-            .replace("{{file_name}}", &file.file_name)
-            .replace("{{file_url}}", &dl_url)
-            .replace("{{file_size}}", &ff_core::utils::human_bytes(file.file_size));
-        return Html(rendered).into_response();
-    }
-    let html = format!(
-        "<!DOCTYPE html><html><head><title>{}</title></head><body style='background:#0b0f19;color:#fff;font-family:sans-serif;text-align:center;padding:2rem;'><h2>{}</h2><video controls autoplay style='max-width:90%;max-height:75vh;' src='{}'></video><p><a href='{}' style='color:#38bdf8;'>Direct Download</a></p></body></html>",
-        file.file_name, file.file_name, dl_url, dl_url
-    );
-    Html(html).into_response()
+    let rendered = STREAM_TEMPLATE
+        .replace("{{file_name}}", &file.file_name)
+        .replace("{{file_url}}", &dl_url)
+        .replace("{{file_size}}", &ff_core::utils::human_bytes(file.file_size));
+    Html(rendered).into_response()
 }
