@@ -295,20 +295,25 @@ async fn handle_media(
     }
 
     let base = config.base_url();
-    let dl_url = shorten_if_configured(config, &format!("{base}/f/{hash}/{file_name}")).await;
-    let watch_url = format!("{base}/watch/f/{hash}/{file_name}");
+    let url_name = file_name.replace(' ', "%20").replace('&', "%26");
+    let dl_url = shorten_if_configured(config, &format!("{base}/f/{hash}/{url_name}")).await;
+    let watch_url = format!("{base}/watch/f/{hash}/{url_name}");
+    let safe_name = escape_html(&file_name);
 
     if let Some(bin_chat) = ff_tg::resolve_bin_channel(client, config.bin_channel).await {
-        let sender_name = msg
-            .sender()
-            .map(|s| s.name().to_string())
-            .filter(|n| !n.is_empty())
-            .unwrap_or_else(|| "User".to_string());
+        let sender_name = escape_html(
+            &msg.sender()
+                .map(|s| s.name().to_string())
+                .filter(|n| !n.is_empty())
+                .unwrap_or_else(|| "User".to_string()),
+        );
         let log_text = format!(
             "<blockquote>👤 <b>Source:</b> <a href=\"tg://user?id={sender_id}\">{sender_name}</a>\n\
 🆔 <b>ID:</b> <code>{sender_id}</code></blockquote>\n\n\
-🚀 <b>Download:</b> <code>{dl_url}</code>\n\n\
-🖥️ <b>Stream:</b> <code>{watch_url}</code>"
+🚀 <b>Download:</b> <code>{}</code>\n\n\
+🖥️ <b>Stream:</b> <code>{}</code>",
+            escape_html(&dl_url),
+            escape_html(&watch_url)
         );
         let _ = client
             .send_message(
@@ -319,23 +324,28 @@ async fn handle_media(
     }
     let reply = format!(
         "⚡ <b>FlashFile</b>\n\n\
-<blockquote><b>File:</b> <code>{file_name}</code>\n\
+<blockquote><b>File:</b> <code>{safe_name}</code>\n\
 <b>Size:</b> <code>{}</code></blockquote>\n\n\
 🔗 <b>Direct Download Link:</b>\n\
-<code>{dl_url}</code>\n\n\
+<code>{}</code>\n\n\
 ▶️ <b>Instant Stream Link:</b>\n\
-<code>{watch_url}</code>\n\n\
+<code>{}</code>\n\n\
 • High-Speed Resumable • Chrome, IDM & VLC Ready\n\
 • Powered by @flashfilezbot",
-        human_bytes(file_size)
+        human_bytes(file_size),
+        escape_html(&dl_url),
+        escape_html(&watch_url)
     );
     let markup = reply_markup::inline(vec![vec![
         button::url("📥 Fast Download", dl_url.clone()),
         button::url("▶️ Stream Online", watch_url.clone()),
     ]]);
-    let _ = msg
+    if let Err(e) = msg
         .reply(InputMessage::html(reply).reply_markup(&markup))
-        .await;
+        .await
+    {
+        error!("Failed to send file link reply: {e}");
+    }
 }
 
 async fn shorten_if_configured(config: &Config, url: &str) -> String {
