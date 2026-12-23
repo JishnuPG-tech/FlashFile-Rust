@@ -86,7 +86,7 @@ Send or forward a file to begin!"
                         pool.client_count()
                     );
                     let _ = msg.reply(reply).await;
-                } else if text == "/batch" {
+                } else if text == "/batch" || text == "/b" {
                     if batch_users.contains(&sender_id) {
                         batch_users.remove(&sender_id);
                         let _ = msg.reply("Batch mode disabled.").await;
@@ -107,6 +107,40 @@ Send or forward a file to begin!"
                 } else if sender_id == config.owner_id && text == "/users" {
                     let users = db.count_users().await.unwrap_or(0);
                     let _ = msg.reply(format!("Total users: {users}")).await;
+                } else if sender_id == config.owner_id && text == "/restart" {
+                    let _ = msg.reply("Restarting FlashFile-Rust...").await;
+                    std::process::exit(0);
+                } else if sender_id == config.owner_id && text == "/test_channel" {
+                    match ff_tg::resolve_bin_channel(&client, config.bin_channel).await {
+                        Some(_) => {
+                            let _ = msg.reply(format!("BIN_CHANNEL `{}` is reachable.", config.bin_channel)).await;
+                        }
+                        None => {
+                            let _ = msg.reply(format!("BIN_CHANNEL `{}` NOT found.", config.bin_channel)).await;
+                        }
+                    }
+                } else if sender_id == config.owner_id && text.starts_with("/shell ") {
+                    let cmd = text.trim_start_matches("/shell ").trim().to_string();
+                    let out = tokio::process::Command::new("sh")
+                        .arg("-c")
+                        .arg(&cmd)
+                        .output()
+                        .await;
+                    let reply = match out {
+                        Ok(o) => {
+                            let stdout = String::from_utf8_lossy(&o.stdout);
+                            let stderr = String::from_utf8_lossy(&o.stderr);
+                            let combined = format!("{stdout}{stderr}");
+                            let trimmed: String = combined.chars().take(3800).collect();
+                            if trimmed.is_empty() {
+                                "(no output)".to_string()
+                            } else {
+                                trimmed
+                            }
+                        }
+                        Err(e) => format!("Shell error: {e}"),
+                    };
+                    let _ = msg.reply(reply).await;
                 } else if sender_id == config.owner_id && text.starts_with("/broadcast ") {
                     let body = text.trim_start_matches("/broadcast ").trim().to_string();
                     let ids = db.list_user_ids().await.unwrap_or_default();
