@@ -19,6 +19,7 @@ pub struct FileRecord {
     #[serde(rename = "_id")]
     pub hash: String,
     pub file_unique_id: String,
+    pub public_hash: String,
     pub message_id: i32,
     pub file_name: String,
     pub file_size: u64,
