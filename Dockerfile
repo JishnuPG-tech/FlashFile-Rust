@@ -2,6 +2,7 @@ FROM rust:slim-bookworm AS builder
 WORKDIR /app
 COPY Cargo.toml ./
 COPY crates ./crates
+COPY templates ./templates
 RUN cargo build --release --bin flashfile
 
 FROM debian:bookworm-slim
