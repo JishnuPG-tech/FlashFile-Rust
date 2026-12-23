@@ -113,6 +113,36 @@ Send or forward a file to begin!"
                         let _ = db.set_banned(uid, false).await;
                         let _ = msg.reply(format!("Unbanned user {uid}.")).await;
                     }
+                } else if sender_id == config.owner_id && text.starts_with("/authorize ") {
+                    if let Ok(uid) = text.trim_start_matches("/authorize ").trim().parse::<i64>() {
+                        let _ = db.set_authorized(uid, true).await;
+                        let _ = msg.reply(format!("Authorized user `{uid}`.")).await;
+                    }
+                } else if sender_id == config.owner_id && text.starts_with("/deauthorize ") {
+                    if let Ok(uid) = text.trim_start_matches("/deauthorize ").trim().parse::<i64>() {
+                        let _ = db.set_authorized(uid, false).await;
+                        let _ = msg.reply(format!("Deauthorized user `{uid}`.")).await;
+                    }
+                } else if sender_id == config.owner_id && text == "/listauth" {
+                    let ids = db.list_authorized().await.unwrap_or_default();
+                    let _ = msg.reply(format!("Authorized users ({}): {:?}", ids.len(), ids)).await;
+                } else if sender_id == config.owner_id && (text == "/preview_milestone" || text == "/post_milestone") {
+                    let users = db.count_users().await.unwrap_or(0);
+                    let files = db.count_files().await.unwrap_or(0);
+                    let m = format!("⚡ <b>FlashFile Weekly Milestone</b>\n\n👥 Total Users: <code>{users}</code>\n📁 Total Files: <code>{files}</code>\n🚀 Powered by @flashfilezbot");
+                    let _ = msg.reply(InputMessage::html(m)).await;
+                } else if sender_id == config.owner_id && (text == "/ott_status" || text == "/post_ott") {
+                    let _ = msg.reply("🎬 OTT Autopilot is active. Send or forward any OTT release to generate instant links.").await;
+                } else if text == "/link" {
+                    if let Ok(Some(replied)) = msg.get_reply().await {
+                        if let Some(media) = replied.media() {
+                            handle_media(&client, &config, &db, &replied, media, sender_id).await;
+                        } else {
+                            let _ = msg.reply("Reply to a file/media message with /link.").await;
+                        }
+                    } else {
+                        let _ = msg.reply("Reply to a file/media message with /link.").await;
+                    }
                 } else if sender_id == config.owner_id && text == "/users" {
                     let users = db.count_users().await.unwrap_or(0);
                     let _ = msg.reply(format!("Total users: {users}")).await;

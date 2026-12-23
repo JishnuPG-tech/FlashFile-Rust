@@ -166,4 +166,36 @@ impl Database {
         }
         Ok(ids)
     }
+
+    pub async fn set_authorized(&self, user_id: i64, authorized: bool) -> Result<()> {
+        let col: Collection<bson::Document> = self.db.collection("authorized_users");
+        if authorized {
+            let _ = col
+                .update_one(
+                    doc! { "user_id": user_id },
+                    doc! { "$set": { "user_id": user_id } },
+                )
+                .upsert(true)
+                .await;
+        } else {
+            let _ = col.delete_one(doc! { "user_id": user_id }).await;
+        }
+        Ok(())
+    }
+
+    pub async fn list_authorized(&self) -> Result<Vec<i64>> {
+        use futures::TryStreamExt;
+        let col: Collection<bson::Document> = self.db.collection("authorized_users");
+        let mut cursor = col
+            .find(doc! {})
+            .await
+            .map_err(|e| FfError::Database(e.to_string()))?;
+        let mut ids = Vec::new();
+        while let Ok(Some(d)) = cursor.try_next().await {
+            if let Ok(uid) = d.get_i64("user_id") {
+                ids.push(uid);
+            }
+        }
+        Ok(ids)
+    }
 }
