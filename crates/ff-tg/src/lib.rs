@@ -240,15 +240,26 @@ impl Drop for StreamGuard {
     }
 }
 
-async fn resolve_bin_channel(
+pub async fn resolve_bin_channel(
     client: &Client,
     bin_channel: i64,
 ) -> Option<grammers_client::types::Chat> {
-    let mut dialogs = client.iter_dialogs();
-    while let Ok(Some(dialog)) = dialogs.next().await {
-        let cid = dialog.chat().id();
-        if cid == bin_channel || format!("-100{cid}") == bin_channel.to_string() {
-            return Some(dialog.chat().clone());
+    use grammers_tl_types as tl;
+    let raw_id = bin_channel
+        .to_string()
+        .strip_prefix("-100")
+        .and_then(|s| s.parse::<i64>().ok())
+        .unwrap_or_else(|| bin_channel.abs());
+
+    let req = tl::functions::channels::GetChannels {
+        id: vec![tl::enums::InputChannel::Channel(tl::types::InputChannel {
+            channel_id: raw_id,
+            access_hash: 0,
+        })],
+    };
+    if let Ok(tl::enums::messages::Chats::Chats(chats)) = client.invoke(&req).await {
+        if let Some(chat) = chats.chats.into_iter().next() {
+            return Some(grammers_client::types::Chat::from_raw(chat));
         }
     }
     None

@@ -176,12 +176,12 @@ async fn handle_media(
     };
 
     // Forward to BIN_CHANNEL if resolvable, otherwise fallback to original message ID
-    let stored_msg_id = match client.resolve_username(&config.bin_channel.to_string()).await {
-        Ok(Some(bin_chat)) => match msg.forward_to(&bin_chat).await {
+    let stored_msg_id = match ff_tg::resolve_bin_channel(client, config.bin_channel).await {
+        Some(bin_chat) => match msg.forward_to(&bin_chat).await {
             Ok(fwd) => fwd.id(),
             Err(_) => msg.id(),
         },
-        _ => msg.id(),
+        None => msg.id(),
     };
 
     let record = FileRecord {
