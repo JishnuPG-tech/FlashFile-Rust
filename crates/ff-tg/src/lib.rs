@@ -151,9 +151,9 @@ pub async fn stream_message_range(
         let _guard = StreamGuard {
             slot: Arc::clone(&slot),
         };
-        let chat = match slot.client.resolve_username(&bin_channel.to_string()).await {
-            Ok(Some(c)) => c,
-            _ => {
+        let chat = match resolve_bin_channel(&slot.client, bin_channel).await {
+            Some(c) => c,
+            None => {
                 let _ = tx
                     .send(Err(std::io::Error::new(
                         std::io::ErrorKind::NotFound,
@@ -254,6 +254,20 @@ impl Drop for StreamGuard {
     fn drop(&mut self) {
         self.slot.active_streams.fetch_sub(1, Ordering::Relaxed);
     }
+}
+
+async fn resolve_bin_channel(
+    client: &Client,
+    bin_channel: i64,
+) -> Option<grammers_client::types::Chat> {
+    let mut dialogs = client.iter_dialogs();
+    while let Ok(Some(dialog)) = dialogs.next().await {
+        let cid = dialog.chat().id();
+        if cid == bin_channel || format!("-100{cid}") == bin_channel.to_string() {
+            return Some(dialog.chat().clone());
+        }
+    }
+    None
 }
 
 #[cfg(test)]
