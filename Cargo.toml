@@ -6,7 +6,6 @@ members = [
     "crates/ff-tg",
     "crates/ff-server",
     "crates/ff-bot",
-    "crates/ff-ai-admin",
     "crates/ff-bin",
 ]
 

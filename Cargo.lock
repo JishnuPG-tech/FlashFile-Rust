@@ -660,24 +660,11 @@ dependencies = [
 ]
 
 [[package]]
-name = "ff-ai-admin"
-version = "0.1.0"
-dependencies = [
- "ff-core",
- "reqwest",
- "serde",
- "serde_json",
- "tokio",
- "tracing",
-]
-
-[[package]]
 name = "ff-bin"
 version = "0.1.0"
 dependencies = [
  "anyhow",
  "axum",
- "ff-ai-admin",
  "ff-bot",
  "ff-core",
  "ff-db",
