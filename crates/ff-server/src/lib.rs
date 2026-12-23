@@ -24,7 +24,11 @@ pub fn build_router(state: AppState) -> Router {
     let mut router = Router::new()
         .route("/health", get(health_handler))
         .route("/dl/{hash}", get(download_handler))
+        .route("/f/{hash}", get(download_handler))
+        .route("/f/{hash}/{_name}", get(download_handler_with_name))
         .route("/watch/{hash}", get(watch_handler))
+        .route("/watch/f/{hash}", get(watch_handler))
+        .route("/watch/f/{hash}/{_name}", get(watch_handler_with_name))
         .layer(CorsLayer::permissive())
         .with_state(state);
 
@@ -102,6 +106,21 @@ async fn download_handler(
         hdrs.insert(header::CONTENT_DISPOSITION, v);
     }
     resp
+}
+
+async fn download_handler_with_name(
+    state: State<AppState>,
+    Path((hash, _name)): Path<(String, String)>,
+    headers: HeaderMap,
+) -> impl IntoResponse {
+    download_handler(state, Path(hash), headers).await
+}
+
+async fn watch_handler_with_name(
+    state: State<AppState>,
+    Path((hash, _name)): Path<(String, String)>,
+) -> impl IntoResponse {
+    watch_handler(state, Path(hash)).await
 }
 
 async fn watch_handler(

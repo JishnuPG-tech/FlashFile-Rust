@@ -38,9 +38,24 @@ pub async fn run_bot(config: Arc<Config>, db: Database, pool: ClientPool) -> Res
                 }
 
                 if text == "/start" {
-                    let _ = msg
-                        .reply("Welcome to FlashFile-Rust! Send any file to get a high-speed stream & download link.")
-                        .await;
+                    let first_name = msg
+                        .sender()
+                        .map(|s| s.name().to_string())
+                        .filter(|n| !n.is_empty())
+                        .unwrap_or_else(|| "there".to_string());
+                    let welcome = format!(
+                        "👋 Welcome, {first_name}!\n\n\
+I'm FlashFile ⚡\n\
+I convert your Telegram files into direct high-speed download links (for Chrome, IDM, or any browser) and provide instant 4K streaming.\n\n\
+How to use:\n\
+1. Send or forward any file to me to get instant download & stream links.\n\
+2. In groups, reply to a file with /link.\n\n\
+📢 Updates Channel: @flashfilez\n\
+🛠️ Developer: @JishnuPG-tech\n\n\
+» Use /help for all commands & pro tips.\n\n\
+Send or forward a file to begin!"
+                    );
+                    let _ = msg.reply(welcome).await;
                 } else if text == "/help" {
                     let _ = msg
                         .reply("Commands:\n/start - Welcome\n/ping - Check status\n/status - Server stats\n/batch - Toggle batch mode\n/help - Show help\n\nSend any document, video, or audio to generate a link.")
@@ -185,10 +200,18 @@ async fn handle_media(
     }
 
     let base = config.base_url();
-    let dl_url = shorten_if_configured(config, &format!("{base}/dl/{hash}")).await;
-    let watch_url = format!("{base}/watch/{hash}");
+    let dl_url = shorten_if_configured(config, &format!("{base}/f/{hash}/{file_name}")).await;
+    let watch_url = format!("{base}/watch/f/{hash}/{file_name}");
     let reply = format!(
-        "File: {file_name}\nSize: {}\n\nDirect Download: {dl_url}\nWatch Online: {watch_url}",
+        "⚡ FlashFile\n\n\
+File: {file_name}\n\
+Size: {}\n\n\
+🔗 Direct Download Link:\n\
+{dl_url}\n\n\
+▶️ Instant Stream Link:\n\
+{watch_url}\n\n\
+• High-Speed Resumable • Chrome, IDM & VLC Ready\n\
+• Powered by @flashfilezbot",
         human_bytes(file_size)
     );
     let _ = msg.reply(reply).await;
