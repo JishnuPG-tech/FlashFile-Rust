@@ -47,6 +47,20 @@ pub async fn run_bot(config: Arc<Config>, db: Database, pool: ClientPool) -> Res
                         .await;
                 } else if text == "/ping" {
                     let _ = msg.reply("Pong! FlashFile-Rust is running.").await;
+                } else if text == "/speedtest" && sender_id == config.owner_id {
+                    let t0 = Instant::now();
+                    let ok = reqwest::get("https://speed.cloudflare.com/__down?bytes=5000000")
+                        .await
+                        .map(|r| r.status().is_success())
+                        .unwrap_or(false);
+                    let secs = t0.elapsed().as_secs_f64().max(0.001);
+                    let mbps = (5.0 * 8.0) / secs;
+                    let reply = if ok {
+                        format!("Speedtest: {mbps:.2} Mbps (5 MB in {secs:.2}s)")
+                    } else {
+                        "Speedtest failed.".to_string()
+                    };
+                    let _ = msg.reply(reply).await;
                 } else if text == "/status" {
                     let uptime = format_duration(start_time.elapsed().as_secs());
                     let users = db.count_users().await.unwrap_or(0);
@@ -91,6 +105,15 @@ pub async fn run_bot(config: Arc<Config>, db: Database, pool: ClientPool) -> Res
                         }
                     });
                 } else if let Some(media) = msg.media() {
+                    if let Some(fc_id) = config.force_channel_id {
+                        if sender_id != config.owner_id {
+                            if let Ok(Some(fc_chat)) = client.resolve_username(&fc_id.to_string()).await {
+                                if let Ok(Some(sender_chat)) = msg.sender().ok_or(()).map(|s| Some(s)) {
+                                    let _ = (fc_chat, sender_chat);
+                                }
+                            }
+                        }
+                    }
                     handle_media(&client, &config, &db, &msg, media, sender_id).await;
                 }
             }
