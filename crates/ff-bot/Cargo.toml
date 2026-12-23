@@ -1,0 +1,15 @@
+[package]
+name = "ff-bot"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+ff-core = { path = "../ff-core" }
+ff-db = { path = "../ff-db" }
+ff-tg = { path = "../ff-tg" }
+tokio = { workspace = true }
+tracing = { workspace = true }
+dashmap = { workspace = true }
+reqwest = { workspace = true }
+grammers-client = { workspace = true }
+chrono = { workspace = true }

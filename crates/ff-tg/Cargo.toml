@@ -1,0 +1,15 @@
+[package]
+name = "ff-tg"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+ff-core = { path = "../ff-core" }
+tokio = { workspace = true }
+bytes = { workspace = true }
+dashmap = { workspace = true }
+futures = { workspace = true }
+tracing = { workspace = true }
+grammers-client = { workspace = true }
+grammers-mtsender = { workspace = true }
+grammers-session = { workspace = true }

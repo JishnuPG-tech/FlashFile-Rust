@@ -1,0 +1,13 @@
+[package]
+name = "ff-db"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+ff-core = { path = "../ff-core" }
+mongodb = { workspace = true }
+bson = { workspace = true }
+serde = { workspace = true }
+chrono = { workspace = true }
+tokio = { workspace = true }
+tracing = { workspace = true }

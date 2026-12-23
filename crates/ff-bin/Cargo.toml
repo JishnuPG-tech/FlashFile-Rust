@@ -1,0 +1,21 @@
+[package]
+name = "ff-bin"
+version.workspace = true
+edition.workspace = true
+
+[[bin]]
+name = "flashfile"
+path = "src/main.rs"
+
+[dependencies]
+ff-core = { path = "../ff-core" }
+ff-db = { path = "../ff-db" }
+ff-tg = { path = "../ff-tg" }
+ff-server = { path = "../ff-server" }
+ff-bot = { path = "../ff-bot" }
+ff-ai-admin = { path = "../ff-ai-admin" }
+tokio = { workspace = true }
+axum = { workspace = true }
+tracing = { workspace = true }
+tracing-subscriber = { workspace = true }
+anyhow = { workspace = true }

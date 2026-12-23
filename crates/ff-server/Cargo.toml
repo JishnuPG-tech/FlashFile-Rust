@@ -1,0 +1,15 @@
+[package]
+name = "ff-server"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+ff-core = { path = "../ff-core" }
+ff-db = { path = "../ff-db" }
+ff-tg = { path = "../ff-tg" }
+axum = { workspace = true }
+tower = { workspace = true }
+tower-http = { workspace = true }
+tokio = { workspace = true }
+serde_json = { workspace = true }
+tracing = { workspace = true }
