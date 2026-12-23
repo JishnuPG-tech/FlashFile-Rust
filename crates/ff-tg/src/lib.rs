@@ -144,57 +144,41 @@ pub async fn stream_message_range(
     range: ByteRange,
     chunk_size: usize,
 ) -> Result<mpsc::Receiver<std::result::Result<Bytes, std::io::Error>>> {
+    let chat = resolve_bin_channel(&slot.client, bin_channel)
+        .await
+        .ok_or_else(|| {
+            tracing::error!("BIN_CHANNEL {bin_channel} not found in bot dialogs");
+            FfError::NotFound("BIN_CHANNEL chat not found".into())
+        })?;
+
+    let msgs = slot
+        .client
+        .get_messages_by_id(&chat, &[message_id])
+        .await
+        .map_err(|e| {
+            tracing::error!("get_messages_by_id({message_id}) failed: {e}");
+            FfError::Telegram(e.to_string())
+        })?;
+
+    let msg = msgs
+        .into_iter()
+        .next()
+        .flatten()
+        .ok_or_else(|| {
+            tracing::error!("Message {message_id} not found in BIN_CHANNEL {bin_channel}");
+            FfError::NotFound("Message not found in BIN_CHANNEL".into())
+        })?;
+
+    let media = msg
+        .media()
+        .ok_or_else(|| FfError::NotFound("Message has no downloadable media".into()))?;
+
     let (tx, rx) = mpsc::channel(4);
     slot.active_streams.fetch_add(1, Ordering::Relaxed);
 
     tokio::spawn(async move {
         let _guard = StreamGuard {
             slot: Arc::clone(&slot),
-        };
-        let chat = match resolve_bin_channel(&slot.client, bin_channel).await {
-            Some(c) => c,
-            None => {
-                let _ = tx
-                    .send(Err(std::io::Error::new(
-                        std::io::ErrorKind::NotFound,
-                        "BIN_CHANNEL chat not found",
-                    )))
-                    .await;
-                return;
-            }
-        };
-
-        let msgs = match slot.client.get_messages_by_id(&chat, &[message_id]).await {
-            Ok(m) => m,
-            Err(e) => {
-                let _ = tx
-                    .send(Err(std::io::Error::new(
-                        std::io::ErrorKind::Other,
-                        e.to_string(),
-                    )))
-                    .await;
-                return;
-            }
-        };
-
-        let Some(Some(msg)) = msgs.into_iter().next() else {
-            let _ = tx
-                .send(Err(std::io::Error::new(
-                    std::io::ErrorKind::NotFound,
-                    "Message not found in BIN_CHANNEL",
-                )))
-                .await;
-            return;
-        };
-
-        let Some(media) = msg.media() else {
-            let _ = tx
-                .send(Err(std::io::Error::new(
-                    std::io::ErrorKind::InvalidData,
-                    "Message has no downloadable media",
-                )))
-                .await;
-            return;
         };
 
         let downloadable = Downloadable::Media(media);

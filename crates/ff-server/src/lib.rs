@@ -134,9 +134,12 @@ async fn watch_handler(
             .into_response();
     };
     let dl_url = format!("{}/f/{}/{}", state.config.base_url(), file.hash, file.file_name);
+    let dl_url_json = serde_json::to_string(&dl_url).unwrap_or_else(|_| format!("\"{dl_url}\""));
     let rendered = STREAM_TEMPLATE
-        .replace("{{file_name}}", &file.file_name)
-        .replace("{{file_url}}", &dl_url)
-        .replace("{{file_size}}", &ff_core::utils::human_bytes(file.file_size));
+        .replace("{{ heading }}", &file.file_name)
+        .replace("{{ file_name }}", &file.file_name)
+        .replace("{{ file_name | urlencode }}", &file.file_name)
+        .replace("{{ src | tojson }}", &dl_url_json)
+        .replace("{{ src|safe }}", &dl_url);
     Html(rendered).into_response()
 }
