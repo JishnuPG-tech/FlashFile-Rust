@@ -244,6 +244,11 @@ pub async fn resolve_bin_channel(
     client: &Client,
     bin_channel: i64,
 ) -> Option<grammers_client::types::Chat> {
+    static BIN_CHAT_CACHE: tokio::sync::OnceCell<grammers_client::types::Chat> =
+        tokio::sync::OnceCell::const_new();
+    if let Some(cached) = BIN_CHAT_CACHE.get() {
+        return Some(cached.clone());
+    }
     use grammers_tl_types as tl;
     let raw_id = bin_channel
         .to_string()
@@ -259,7 +264,9 @@ pub async fn resolve_bin_channel(
     };
     if let Ok(tl::enums::messages::Chats::Chats(chats)) = client.invoke(&req).await {
         if let Some(chat) = chats.chats.into_iter().next() {
-            return Some(grammers_client::types::Chat::from_raw(chat));
+            let resolved = grammers_client::types::Chat::from_raw(chat);
+            let _ = BIN_CHAT_CACHE.set(resolved.clone());
+            return Some(resolved);
         }
     }
     None

@@ -29,9 +29,13 @@ pub struct FileRecord {
     pub created_at: DateTime<Utc>,
 }
 
+use dashmap::DashMap;
+use std::sync::Arc;
+
 #[derive(Clone)]
 pub struct Database {
     db: MongoDatabase,
+    file_cache: Arc<DashMap<String, FileRecord>>,
 }
 
 impl Database {
@@ -43,7 +47,10 @@ impl Database {
         db.run_command(doc! { "ping": 1 })
             .await
             .map_err(|e| FfError::Database(format!("MongoDB ping failed: {e}")))?;
-        Ok(Self { db })
+        Ok(Self {
+            db,
+            file_cache: Arc::new(DashMap::new()),
+        })
     }
 
     pub fn users(&self) -> Collection<UserRecord> {
@@ -79,6 +86,10 @@ impl Database {
     }
 
     pub async fn save_file(&self, file: FileRecord) -> Result<()> {
+        if self.file_cache.len() > 1000 {
+            self.file_cache.clear();
+        }
+        self.file_cache.insert(file.hash.clone(), file.clone());
         self.files()
             .insert_one(file)
             .await
@@ -87,10 +98,21 @@ impl Database {
     }
 
     pub async fn get_file(&self, hash: &str) -> Result<Option<FileRecord>> {
-        self.files()
+        if let Some(cached) = self.file_cache.get(hash) {
+            return Ok(Some(cached.clone()));
+        }
+        let found = self
+            .files()
             .find_one(doc! { "_id": hash })
             .await
-            .map_err(|e| FfError::Database(e.to_string()))
+            .map_err(|e| FfError::Database(e.to_string()))?;
+        if let Some(ref f) = found {
+            if self.file_cache.len() > 1000 {
+                self.file_cache.clear();
+            }
+            self.file_cache.insert(hash.to_string(), f.clone());
+        }
+        Ok(found)
     }
 
     pub async fn set_banned(&self, user_id: i64, banned: bool) -> Result<()> {

@@ -41,7 +41,9 @@ async fn main() -> anyhow::Result<()> {
 
     let bot_handle = tokio::spawn(ff_bot::run_bot(Arc::clone(&config), db, tg_pool));
     let server_handle = tokio::spawn(async move {
-        axum::serve(listener, build_router(state)).await
+        axum::serve(listener, build_router(state))
+            .with_graceful_shutdown(shutdown_signal())
+            .await
     });
 
     tokio::select! {
@@ -50,4 +52,9 @@ async fn main() -> anyhow::Result<()> {
     }
 
     Ok(())
+}
+
+async fn shutdown_signal() {
+    let _ = tokio::signal::ctrl_c().await;
+    info!("Shutdown signal received, draining active connections...");
 }
