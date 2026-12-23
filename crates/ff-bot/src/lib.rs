@@ -165,12 +165,24 @@ Send or forward a file to begin!"
                     });
                 } else if let Some(media) = msg.media() {
                     if let Some(fc_id) = config.force_channel_id {
-                        if sender_id != config.owner_id {
-                            if let Ok(Some(fc_chat)) = client.resolve_username(&fc_id.to_string()).await {
-                                if let Ok(Some(sender_chat)) = msg.sender().ok_or(()).map(|s| Some(s)) {
-                                    let _ = (fc_chat, sender_chat);
-                                }
-                            }
+                        if sender_id != config.owner_id
+                            && !ff_tg::is_channel_member(&client, fc_id, sender_id).await
+                        {
+                            let join_url = std::env::var("FORCE_CHANNEL_URL")
+                                .unwrap_or_else(|_| "https://t.me/flashfilez".to_string());
+                            let markup = reply_markup::inline(vec![vec![button::url(
+                                "📢 Join Channel",
+                                join_url,
+                            )]]);
+                            let _ = msg
+                                .reply(
+                                    InputMessage::text(
+                                        "📢 FlashFile Official Hub: 🔒 Join this channel to use the bot.",
+                                    )
+                                    .reply_markup(&markup),
+                                )
+                                .await;
+                            continue;
                         }
                     }
                     handle_media(&client, &config, &db, &msg, media, sender_id).await;

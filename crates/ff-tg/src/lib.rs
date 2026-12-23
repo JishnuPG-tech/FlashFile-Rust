@@ -272,6 +272,31 @@ pub async fn resolve_bin_channel(
     None
 }
 
+/// Check if `user_id` is a member of `channel_id` (returns `true` if member or on lookup error).
+pub async fn is_channel_member(client: &Client, channel_id: i64, user_id: i64) -> bool {
+    use grammers_tl_types as tl;
+    let raw_cid = channel_id
+        .to_string()
+        .strip_prefix("-100")
+        .and_then(|s| s.parse::<i64>().ok())
+        .unwrap_or_else(|| channel_id.abs());
+
+    let req = tl::functions::channels::GetParticipant {
+        channel: tl::enums::InputChannel::Channel(tl::types::InputChannel {
+            channel_id: raw_cid,
+            access_hash: 0,
+        }),
+        participant: tl::enums::InputPeer::User(tl::types::InputPeerUser {
+            user_id,
+            access_hash: 0,
+        }),
+    };
+    match client.invoke(&req).await {
+        Ok(_) => true,
+        Err(e) => !e.to_string().contains("USER_NOT_PARTICIPANT"),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
