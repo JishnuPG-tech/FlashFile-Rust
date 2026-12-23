@@ -11,7 +11,7 @@ use ff_db::Database;
 use ff_tg::{bounded_chunk_stream, stream_message_range, ByteRange, ClientPool};
 use serde_json::json;
 use std::sync::Arc;
-use tower_http::{cors::CorsLayer, services::ServeDir};
+use tower_http::{cors::CorsLayer, services::ServeDir, trace::TraceLayer};
 
 #[derive(Clone)]
 pub struct AppState {
@@ -30,6 +30,7 @@ pub fn build_router(state: AppState) -> Router {
         .route("/watch/f/{hash}", get(watch_handler))
         .route("/watch/f/{hash}/{_name}", get(watch_handler_with_name))
         .layer(CorsLayer::permissive())
+        .layer(TraceLayer::new_for_http())
         .with_state(state);
 
     if std::path::Path::new("webapp/dist").exists() {

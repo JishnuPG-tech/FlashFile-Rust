@@ -40,3 +40,10 @@ grammers-client = { version = "0.7", features = ["html"] }
 grammers-mtsender = "0.7"
 grammers-session = "0.7"
 grammers-tl-types = "0.7"
+mimalloc = "0.1"
+
+[profile.release]
+lto = "thin"
+codegen-units = 1
+strip = true
+panic = "abort"
