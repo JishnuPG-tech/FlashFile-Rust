@@ -185,6 +185,7 @@ async fn handle_media(
 
     let record = FileRecord {
         hash: hash.clone(),
+        file_unique_id: hash.clone(),
         message_id: stored_msg_id,
         file_name: file_name.clone(),
         file_size,
