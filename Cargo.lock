@@ -699,6 +699,7 @@ dependencies = [
  "ff-tg",
  "grammers-client",
  "reqwest",
+ "serde_json",
  "tokio",
  "tracing",
 ]
@@ -722,6 +723,7 @@ dependencies = [
  "bson",
  "chrono",
  "ff-core",
+ "futures",
  "mongodb",
  "serde",
  "tokio",

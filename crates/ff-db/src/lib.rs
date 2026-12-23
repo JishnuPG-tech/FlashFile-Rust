@@ -89,4 +89,56 @@ impl Database {
             .await
             .map_err(|e| FfError::Database(e.to_string()))
     }
+
+    pub async fn set_banned(&self, user_id: i64, banned: bool) -> Result<()> {
+        self.users()
+            .update_one(
+                doc! { "_id": user_id },
+                doc! { "$set": { "is_banned": banned } },
+            )
+            .await
+            .map_err(|e| FfError::Database(e.to_string()))?;
+        Ok(())
+    }
+
+    pub async fn is_banned(&self, user_id: i64) -> Result<bool> {
+        let user = self
+            .users()
+            .find_one(doc! { "_id": user_id })
+            .await
+            .map_err(|e| FfError::Database(e.to_string()))?;
+        Ok(user.map(|u| u.is_banned).unwrap_or(false))
+    }
+
+    pub async fn count_users(&self) -> Result<u64> {
+        self.users()
+            .count_documents(doc! {})
+            .await
+            .map_err(|e| FfError::Database(e.to_string()))
+    }
+
+    pub async fn count_files(&self) -> Result<u64> {
+        self.files()
+            .count_documents(doc! {})
+            .await
+            .map_err(|e| FfError::Database(e.to_string()))
+    }
+
+    pub async fn list_user_ids(&self) -> Result<Vec<i64>> {
+        use futures::TryStreamExt;
+        let mut cursor = self
+            .users()
+            .find(doc! {})
+            .await
+            .map_err(|e| FfError::Database(e.to_string()))?;
+        let mut ids = Vec::new();
+        while let Some(u) = cursor
+            .try_next()
+            .await
+            .map_err(|e| FfError::Database(e.to_string()))?
+        {
+            ids.push(u.id);
+        }
+        Ok(ids)
+    }
 }

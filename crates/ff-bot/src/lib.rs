@@ -1,9 +1,17 @@
 use chrono::Utc;
-use ff_core::{utils::random_token, Config, Result};
+use dashmap::DashSet;
+use ff_core::{
+    utils::{format_duration, human_bytes, random_token},
+    Config, Result,
+};
 use ff_db::{Database, FileRecord};
 use ff_tg::ClientPool;
-use grammers_client::Update;
+use grammers_client::{
+    types::{Media, Message},
+    Client, Update,
+};
 use std::sync::Arc;
+use std::time::Instant;
 use tracing::{error, info};
 
 pub async fn run_bot(config: Arc<Config>, db: Database, pool: ClientPool) -> Result<()> {
@@ -12,8 +20,10 @@ pub async fn run_bot(config: Arc<Config>, db: Database, pool: ClientPool) -> Res
         pool.client_count()
     );
 
+    let start_time = Instant::now();
     let slot = pool.least_loaded()?;
     let client = slot.client.clone();
+    let batch_users: Arc<DashSet<i64>> = Arc::new(DashSet::new());
 
     loop {
         match client.next_update().await {
@@ -22,37 +32,66 @@ pub async fn run_bot(config: Arc<Config>, db: Database, pool: ClientPool) -> Res
                 let sender_id = msg.sender().map(|s| s.id()).unwrap_or(0);
                 let _ = db.upsert_user(sender_id).await;
 
+                if db.is_banned(sender_id).await.unwrap_or(false) && sender_id != config.owner_id {
+                    let _ = msg.reply("You are banned from using this bot.").await;
+                    continue;
+                }
+
                 if text == "/start" {
                     let _ = msg
                         .reply("Welcome to FlashFile-Rust! Send any file to get a high-speed stream & download link.")
                         .await;
                 } else if text == "/help" {
                     let _ = msg
-                        .reply("Commands:\n/start - Welcome\n/ping - Check status\n/help - Show help\n\nSend any document, video, or audio to generate a link.")
+                        .reply("Commands:\n/start - Welcome\n/ping - Check status\n/status - Server stats\n/batch - Toggle batch mode\n/help - Show help\n\nSend any document, video, or audio to generate a link.")
                         .await;
                 } else if text == "/ping" {
                     let _ = msg.reply("Pong! FlashFile-Rust is running.").await;
-                } else if msg.media().is_some() {
-                    let hash = random_token(8);
-                    let record = FileRecord {
-                        hash: hash.clone(),
-                        message_id: msg.id(),
-                        file_name: format!("file_{hash}"),
-                        file_size: 0,
-                        mime_type: "application/octet-stream".to_string(),
-                        owner_id: sender_id,
-                        created_at: Utc::now(),
-                    };
-                    if let Err(e) = db.save_file(record).await {
-                        error!("Failed to save file record: {e}");
-                        let _ = msg.reply("Failed to save file metadata.").await;
+                } else if text == "/status" {
+                    let uptime = format_duration(start_time.elapsed().as_secs());
+                    let users = db.count_users().await.unwrap_or(0);
+                    let files = db.count_files().await.unwrap_or(0);
+                    let reply = format!(
+                        "FlashFile-Rust Status\nUptime: {uptime}\nUsers: {users}\nFiles: {files}\nTG Clients: {}",
+                        pool.client_count()
+                    );
+                    let _ = msg.reply(reply).await;
+                } else if text == "/batch" {
+                    if batch_users.contains(&sender_id) {
+                        batch_users.remove(&sender_id);
+                        let _ = msg.reply("Batch mode disabled.").await;
                     } else {
-                        let base = config.base_url();
-                        let reply = format!(
-                            "Direct Download: {base}/dl/{hash}\nWatch Online: {base}/watch/{hash}"
-                        );
-                        let _ = msg.reply(reply).await;
+                        batch_users.insert(sender_id);
+                        let _ = msg.reply("Batch mode enabled. Send multiple files, then send /batch again to stop.").await;
                     }
+                } else if sender_id == config.owner_id && text.starts_with("/ban ") {
+                    if let Ok(uid) = text.trim_start_matches("/ban ").trim().parse::<i64>() {
+                        let _ = db.set_banned(uid, true).await;
+                        let _ = msg.reply(format!("Banned user {uid}.")).await;
+                    }
+                } else if sender_id == config.owner_id && text.starts_with("/unban ") {
+                    if let Ok(uid) = text.trim_start_matches("/unban ").trim().parse::<i64>() {
+                        let _ = db.set_banned(uid, false).await;
+                        let _ = msg.reply(format!("Unbanned user {uid}.")).await;
+                    }
+                } else if sender_id == config.owner_id && text == "/users" {
+                    let users = db.count_users().await.unwrap_or(0);
+                    let _ = msg.reply(format!("Total users: {users}")).await;
+                } else if sender_id == config.owner_id && text.starts_with("/broadcast ") {
+                    let body = text.trim_start_matches("/broadcast ").trim().to_string();
+                    let ids = db.list_user_ids().await.unwrap_or_default();
+                    let _ = msg.reply(format!("Broadcasting to {} users...", ids.len())).await;
+                    // Broadcast asynchronously
+                    let c = client.clone();
+                    tokio::spawn(async move {
+                        for uid in ids {
+                            if let Ok(Some(chat)) = c.resolve_username(&uid.to_string()).await {
+                                let _ = c.send_message(&chat, body.as_str()).await;
+                            }
+                        }
+                    });
+                } else if let Some(media) = msg.media() {
+                    handle_media(&client, &config, &db, &msg, media, sender_id).await;
                 }
             }
             Ok(_) => {}
@@ -62,4 +101,87 @@ pub async fn run_bot(config: Arc<Config>, db: Database, pool: ClientPool) -> Res
             }
         }
     }
+}
+
+async fn handle_media(
+    client: &Client,
+    config: &Config,
+    db: &Database,
+    msg: &Message,
+    media: Media,
+    sender_id: i64,
+) {
+    let hash = random_token(8);
+    let (file_name, file_size, mime_type) = match &media {
+        Media::Document(doc) => (
+            if doc.name().is_empty() {
+                format!("file_{hash}")
+            } else {
+                doc.name().to_string()
+            },
+            doc.size() as u64,
+            doc.mime_type()
+                .unwrap_or("application/octet-stream")
+                .to_string(),
+        ),
+        Media::Photo(photo) => (
+            format!("photo_{}.jpg", photo.id()),
+            photo.size() as u64,
+            "image/jpeg".to_string(),
+        ),
+        _ => (
+            format!("media_{hash}"),
+            0,
+            "application/octet-stream".to_string(),
+        ),
+    };
+
+    // Forward to BIN_CHANNEL if resolvable, otherwise fallback to original message ID
+    let stored_msg_id = match client.resolve_username(&config.bin_channel.to_string()).await {
+        Ok(Some(bin_chat)) => match msg.forward_to(&bin_chat).await {
+            Ok(fwd) => fwd.id(),
+            Err(_) => msg.id(),
+        },
+        _ => msg.id(),
+    };
+
+    let record = FileRecord {
+        hash: hash.clone(),
+        message_id: stored_msg_id,
+        file_name: file_name.clone(),
+        file_size,
+        mime_type,
+        owner_id: sender_id,
+        created_at: Utc::now(),
+    };
+
+    if let Err(e) = db.save_file(record).await {
+        error!("Failed to save file record: {e}");
+        let _ = msg.reply("Failed to save file metadata.").await;
+        return;
+    }
+
+    let base = config.base_url();
+    let dl_url = shorten_if_configured(config, &format!("{base}/dl/{hash}")).await;
+    let watch_url = format!("{base}/watch/{hash}");
+    let reply = format!(
+        "File: {file_name}\nSize: {}\n\nDirect Download: {dl_url}\nWatch Online: {watch_url}",
+        human_bytes(file_size)
+    );
+    let _ = msg.reply(reply).await;
+}
+
+async fn shorten_if_configured(config: &Config, url: &str) -> String {
+    let (Some(site), Some(api)) = (&config.shortener_site, &config.shortener_api) else {
+        return url.to_string();
+    };
+    let endpoint = format!("https://{site}/api?api={api}&url={url}");
+    if let Ok(resp) = reqwest::get(&endpoint).await {
+        if let Ok(json) = resp.json::<serde_json::Value>().await {
+            if let Some(short) = json.get("shortenedUrl").and_then(|v| v.as_str()) {
+                return short.to_string();
+            }
+        }
+    }
+    url.to_string()
 }
