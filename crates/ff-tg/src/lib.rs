@@ -182,47 +182,65 @@ pub async fn stream_message_range(
         };
 
         let downloadable = Downloadable::Media(media);
-        let mut download = slot
-            .client
-            .iter_download(&downloadable)
-            .skip_chunks((range.start / chunk_size as u64) as i32)
-            .chunk_size(chunk_size as i32);
-
+        let mut current_offset = range.start;
         let mut remaining = range.len();
-        let mut first_offset = (range.start % chunk_size as u64) as usize;
+        let mut retries = 0u8;
 
         while remaining > 0 {
-            match download.next().await {
-                Ok(Some(chunk)) => {
-                    let slice = if first_offset > 0 {
-                        let start = first_offset.min(chunk.len());
-                        first_offset = 0;
-                        &chunk[start..]
-                    } else {
-                        &chunk[..]
-                    };
-                    let take = (remaining as usize).min(slice.len());
-                    if take > 0 {
-                        if tx
-                            .send(Ok(Bytes::copy_from_slice(&slice[..take])))
-                            .await
-                            .is_err()
-                        {
-                            break;
+            let mut download = slot
+                .client
+                .iter_download(&downloadable)
+                .skip_chunks((current_offset / chunk_size as u64) as i32)
+                .chunk_size(chunk_size as i32);
+            let mut first_offset = (current_offset % chunk_size as u64) as usize;
+            let mut retry_needed = false;
+
+            while remaining > 0 {
+                match download.next().await {
+                    Ok(Some(chunk)) => {
+                        retries = 0;
+                        let slice = if first_offset > 0 {
+                            let start = first_offset.min(chunk.len());
+                            first_offset = 0;
+                            &chunk[start..]
+                        } else {
+                            &chunk[..]
+                        };
+                        let take = (remaining as usize).min(slice.len());
+                        if take > 0 {
+                            if tx
+                                .send(Ok(Bytes::copy_from_slice(&slice[..take])))
+                                .await
+                                .is_err()
+                            {
+                                return;
+                            }
+                            remaining -= take as u64;
+                            current_offset += take as u64;
                         }
-                        remaining -= take as u64;
+                    }
+                    Ok(None) => return,
+                    Err(e) => {
+                        retries += 1;
+                        if retries <= 5 {
+                            tracing::warn!("Stream chunk error at offset {current_offset} (retry {retries}/5): {e}");
+                            tokio::time::sleep(std::time::Duration::from_millis(300 * retries as u64)).await;
+                            retry_needed = true;
+                            break;
+                        } else {
+                            let _ = tx
+                                .send(Err(std::io::Error::new(
+                                    std::io::ErrorKind::Other,
+                                    e.to_string(),
+                                )))
+                                .await;
+                            return;
+                        }
                     }
                 }
-                Ok(None) => break,
-                Err(e) => {
-                    let _ = tx
-                        .send(Err(std::io::Error::new(
-                            std::io::ErrorKind::Other,
-                            e.to_string(),
-                        )))
-                        .await;
-                    break;
-                }
+            }
+            if !retry_needed {
+                break;
             }
         }
     });
