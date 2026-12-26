@@ -51,6 +51,7 @@ async fn health_handler(State(state): State<AppState>) -> impl IntoResponse {
 async fn download_handler(
     State(state): State<AppState>,
     Path(hash): Path<String>,
+    method: axum::http::Method,
     headers: HeaderMap,
 ) -> impl IntoResponse {
     let Ok(Some(file)) = state.db.get_file(&hash).await else {
@@ -64,11 +65,31 @@ async fn download_handler(
         return (StatusCode::RANGE_NOT_SATISFIABLE, "Invalid Range").into_response();
     };
 
-    let status = if range_hdr.is_some() {
+    let status = if range_hdr.is_some() && file.file_size > 0 {
         StatusCode::PARTIAL_CONTENT
     } else {
         StatusCode::OK
     };
+
+    if method == axum::http::Method::HEAD {
+        let mut resp = Response::new(Body::empty());
+        *resp.status_mut() = status;
+        let hdrs = resp.headers_mut();
+        if let Ok(v) = HeaderValue::from_str(&file.mime_type) {
+            hdrs.insert(header::CONTENT_TYPE, v);
+        }
+        hdrs.insert(header::ACCEPT_RANGES, HeaderValue::from_static("bytes"));
+        if file.file_size > 0 {
+            if let Ok(v) = HeaderValue::from_str(&range.len().to_string()) {
+                hdrs.insert(header::CONTENT_LENGTH, v);
+            }
+        }
+        let cd = format!("attachment; filename=\"{}\"", file.file_name);
+        if let Ok(v) = HeaderValue::from_str(&cd) {
+            hdrs.insert(header::CONTENT_DISPOSITION, v);
+        }
+        return resp;
+    }
 
     let Ok(slot) = state.tg_pool.least_loaded() else {
         return (StatusCode::SERVICE_UNAVAILABLE, "No Telegram clients available").into_response();
@@ -93,13 +114,15 @@ async fn download_handler(
         hdrs.insert(header::CONTENT_TYPE, v);
     }
     hdrs.insert(header::ACCEPT_RANGES, HeaderValue::from_static("bytes"));
-    if let Ok(v) = HeaderValue::from_str(&range.len().to_string()) {
-        hdrs.insert(header::CONTENT_LENGTH, v);
-    }
-    if range_hdr.is_some() {
-        let cr = format!("bytes {}-{}/{}", range.start, range.end, file.file_size);
-        if let Ok(v) = HeaderValue::from_str(&cr) {
-            hdrs.insert(header::CONTENT_RANGE, v);
+    if file.file_size > 0 {
+        if let Ok(v) = HeaderValue::from_str(&range.len().to_string()) {
+            hdrs.insert(header::CONTENT_LENGTH, v);
+        }
+        if range_hdr.is_some() {
+            let cr = format!("bytes {}-{}/{}", range.start, range.end, file.file_size);
+            if let Ok(v) = HeaderValue::from_str(&cr) {
+                hdrs.insert(header::CONTENT_RANGE, v);
+            }
         }
     }
     let cd = format!("attachment; filename=\"{}\"", file.file_name);
@@ -112,9 +135,10 @@ async fn download_handler(
 async fn download_handler_with_name(
     state: State<AppState>,
     Path((hash, _name)): Path<(String, String)>,
+    method: axum::http::Method,
     headers: HeaderMap,
 ) -> impl IntoResponse {
-    download_handler(state, Path(hash), headers).await
+    download_handler(state, Path(hash), method, headers).await
 }
 
 async fn watch_handler_with_name(
