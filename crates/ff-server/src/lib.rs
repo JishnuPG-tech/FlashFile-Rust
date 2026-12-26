@@ -134,7 +134,8 @@ async fn watch_handler(
         return (StatusCode::NOT_FOUND, Html("<h1>404 - File Not Found</h1>".to_string()))
             .into_response();
     };
-    let dl_url = format!("{}/f/{}/{}", state.config.base_url(), file.hash, file.file_name);
+    let url_name = file.file_name.replace(' ', "%20").replace('&', "%26");
+    let dl_url = format!("{}/f/{}/{}", state.config.base_url(), file.hash, url_name);
     let dl_url_json = serde_json::to_string(&dl_url).unwrap_or_else(|_| format!("\"{dl_url}\""));
     let rendered = STREAM_TEMPLATE
         .replace("{{ heading }}", &file.file_name)

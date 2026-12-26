@@ -29,13 +29,40 @@ pub async fn run_bot(config: Arc<Config>, db: Database, pool: ClientPool) -> Res
     loop {
         match client.next_update().await {
             Ok(Update::NewMessage(msg)) if !msg.outgoing() => {
+                let client = client.clone();
+                let config = Arc::clone(&config);
+                let db = db.clone();
+                let pool = pool.clone();
+                let batch_users = Arc::clone(&batch_users);
+                tokio::spawn(async move {
+                    handle_update(client, config, db, pool, batch_users, start_time, msg).await;
+                });
+            }
+            Ok(_) => {}
+            Err(e) => {
+                error!("Telegram update error: {e}");
+                tokio::time::sleep(std::time::Duration::from_secs(2)).await;
+            }
+        }
+    }
+}
+
+async fn handle_update(
+    client: Client,
+    config: Arc<Config>,
+    db: Database,
+    pool: ClientPool,
+    batch_users: Arc<DashSet<i64>>,
+    start_time: Instant,
+    msg: Message,
+) {
                 let text = msg.text().trim().to_string();
                 let sender_id = msg.sender().map(|s| s.id()).unwrap_or(0);
                 let _ = db.upsert_user(sender_id).await;
 
                 if db.is_banned(sender_id).await.unwrap_or(false) && sender_id != config.owner_id {
                     let _ = msg.reply("You are banned from using this bot.").await;
-                    continue;
+                    return;
                 }
 
                 if text == "/start" {
@@ -212,19 +239,11 @@ Send or forward a file to begin!"
                                     .reply_markup(&markup),
                                 )
                                 .await;
-                            continue;
+                            return;
                         }
                     }
                     handle_media(&client, &config, &db, &msg, media, sender_id).await;
                 }
-            }
-            Ok(_) => {}
-            Err(e) => {
-                error!("Telegram update error: {e}");
-                tokio::time::sleep(std::time::Duration::from_secs(2)).await;
-            }
-        }
-    }
 }
 
 fn escape_html(s: &str) -> String {
